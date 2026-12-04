@@ -818,11 +818,7 @@
                 <span style="font-size: 12px; color: var(--text2); font-family: var(--mono); align-self: center"
                   >New data →</span
                 >
-                <button class="btn sm" data-phase="7" onclick="setPhase(7)" type="button">ETPL</button>
-                <button class="btn sm" data-phase="8" onclick="setPhase(8)" type="button">CPL-2</button>
-                <button class="btn sm" data-phase="9" onclick="setPhase(9)" type="button">Others</button>
-                <button class="btn sm accent" data-phase="10" onclick="setPhase(10)" type="button">NFL</button>
-                <button class="btn sm" data-phase="11" onclick="setPhase(11)" type="button">November Series</button>
+                <button class="btn sm accent" data-phase="12" onclick="setPhase(12)" type="button">December Series</button>
               </div>
               <textarea class="msg-area" id="mgr-input"></textarea>
               <div class="row">
@@ -931,6 +927,7 @@
         9: 'Others',
         10: 'NFL',
         11: 'November Series',
+        12: 'December Series',
       };
       const PHASE_SHEET = {
         5: '100',
@@ -940,10 +937,12 @@
         9: 'Others',
         10: 'NFL',
         11: 'November Series',
+        12: 'December Series',
       };
-      const PLAYER_PHASES = [9, 10, 11];
-      const LEDGER_PHASES = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11];
-      const DEFAULT_PHASE = 10; // NFL — default tab for manager + players
+      const PLAYER_PHASES = [12];
+      const MANAGER_ACTIVE_PHASE = 12;
+      const LEDGER_PHASES = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12];
+      const DEFAULT_PHASE = 12;
       function phaseLabel(ph) {
         return PHASE_NAMES[ph] || 'Phase ' + ph;
       }
@@ -972,11 +971,11 @@
         newRows: null,
         pins: {},
         mgrPct: 1,
-        cleared: { 1: {}, 2: {}, 3: {}, 4: {}, 5: {}, 6: {}, 7: {}, 8: {}, 9: {}, 10: {}, 11: {} }, // { phase: { playerName: amountCleared } }
-        currentPhase: 10, // manager paste target (7–11)
+        cleared: { 1: {}, 2: {}, 3: {}, 4: {}, 5: {}, 6: {}, 7: {}, 8: {}, 9: {}, 10: {}, 11: {}, 12: {} }, // { phase: { playerName: amountCleared } }
+        currentPhase: 12,
         editingRow: null, // index of row open for inline editing
         currentUser: null,
-        playerTabPhase: 10, // player view: 9=Others, 10=NFL, 11=November Series
+        playerTabPhase: 12,
         playerSummary: null, // set for summary-only test accounts
         accessToken: null, // GIS token
         tokenExpiry: 0,
@@ -1458,7 +1457,20 @@ Uday MI 150`;
 
       // ── PHASE / CLEARED ────────────────────────────────────────────
       function migrateCleared(c) {
-        const empty = () => ({ 1: {}, 2: {}, 3: {}, 4: {}, 5: {}, 6: {}, 7: {}, 8: {}, 9: {}, 10: {}, 11: {} });
+        const empty = () => ({
+          1: {},
+          2: {},
+          3: {},
+          4: {},
+          5: {},
+          6: {},
+          7: {},
+          8: {},
+          9: {},
+          10: {},
+          11: {},
+          12: {},
+        });
         if (!c || typeof c !== 'object') return empty();
         if (LEDGER_PHASES.some(ph => String(ph) in c))
           return {
@@ -1473,8 +1485,9 @@ Uday MI 150`;
             9: c[9] || {},
             10: c[10] || {},
             11: c[11] || {},
+            12: c[12] || {},
           };
-        return { 1: c, 2: {}, 3: {}, 4: {}, 5: {}, 6: {}, 7: {}, 8: {}, 9: {}, 10: {}, 11: {} }; // old flat format → assign to phase 1
+        return { 1: c, 2: {}, 3: {}, 4: {}, 5: {}, 6: {}, 7: {}, 8: {}, 9: {}, 10: {}, 11: {}, 12: {} }; // old flat format → assign to phase 1
       }
 
       function setPhase(ph) {
@@ -1505,21 +1518,17 @@ Uday MI 150`;
         const LIMIT = 2500;
         const breached = [];
         for (const p of PLAYERS) {
-          const phaseNet = { 1: 0, 2: 0, 3: 0, 4: 0, 5: 0, 6: 0, 7: 0, 8: 0, 9: 0, 10: 0, 11: 0 };
+          let decNet = 0;
           for (const row of state.rows) {
+            if ((row.phase || 1) !== MANAGER_ACTIVE_PHASE) continue;
             const bet = row.ratio.bets[p];
             if (!bet) continue;
             const c = calcBet(row.ratio, bet, row.winner, p);
             if (c.net === null) continue;
-            const ph = row.phase || 1;
-            if (phaseNet[ph] !== undefined) phaseNet[ph] += c.net;
+            decNet += c.net;
           }
-          let overallPending = 0;
-          for (const ph of LEDGER_PHASES) {
-            const net = phaseNet[ph];
-            const cl = (state.cleared[ph] || {})[p] || 0;
-            overallPending += net >= 0 ? net - cl : net + cl;
-          }
+          const cl = (state.cleared[MANAGER_ACTIVE_PHASE] || {})[p] || 0;
+          const overallPending = decNet >= 0 ? decNet - cl : decNet + cl;
           if (overallPending < -LIMIT) breached.push(`${p} (₹${Math.abs(overallPending).toFixed(0)})`);
         }
         if (breached.length) {
@@ -1552,9 +1561,24 @@ Uday MI 150`;
           9: mk(),
           10: mk(),
           11: mk(),
+          12: mk(),
           all: mk(),
         };
-        const mgrTot = { 1: 0, 2: 0, 3: 0, 4: 0, 5: 0, 6: 0, 7: 0, 8: 0, 9: 0, 10: 0, 11: 0, all: 0 };
+        const mgrTot = {
+          1: 0,
+          2: 0,
+          3: 0,
+          4: 0,
+          5: 0,
+          6: 0,
+          7: 0,
+          8: 0,
+          9: 0,
+          10: 0,
+          11: 0,
+          12: 0,
+          all: 0,
+        };
 
         for (const row of state.rows) {
           const ph = row.phase || 1;
@@ -1582,13 +1606,17 @@ Uday MI 150`;
           }
         }
 
-        // Manage matches panel
+        const decRows = state.rows
+          .map((row, i) => ({ row, i }))
+          .filter(({ row }) => (row.phase || 1) === MANAGER_ACTIVE_PHASE);
+
+        // Manage matches panel (December Series only)
         const detailsOpen = document.querySelector('#mgr-output details')?.open;
-        let manageHtml = `<details ${detailsOpen ? 'open' : ''} style="margin-bottom:16px;"><summary style="cursor:pointer;font-size:12px;color:var(--text3);padding:8px 0;">Manage matches (${state.rows.length})</summary>
+        let manageHtml = `<details ${detailsOpen ? 'open' : ''} style="margin-bottom:16px;"><summary style="cursor:pointer;font-size:12px;color:var(--text3);padding:8px 0;">Manage matches — December Series (${decRows.length})</summary>
     <div style="overflow-x:auto;margin-top:8px;"><table>
       <thead><tr><th>Date</th><th>Match</th><th>Round</th><th>Phase</th><th>Result</th><th></th></tr></thead><tbody>`;
-        for (let i = state.rows.length - 1; i >= 0; i--) {
-          const row = state.rows[i];
+        for (let j = decRows.length - 1; j >= 0; j--) {
+          const { row, i } = decRows[j];
           const ratio = row.ratio;
           const ph = row.phase || 1;
           const isEditing = state.editingRow === i;
@@ -1674,19 +1702,8 @@ Uday MI 150`;
         const hasP9 = PLAYERS.some(p => totals[9][p].bets > 0);
         const hasP10 = PLAYERS.some(p => totals[10][p].bets > 0);
         const hasP11 = PLAYERS.some(p => totals[11][p].bets > 0);
-        const multiPhase = [
-          hasP1,
-          hasP2,
-          hasP3,
-          hasP4,
-          hasP5,
-          hasP6,
-          hasP7,
-          hasP8,
-          hasP9,
-          hasP10,
-          hasP11,
-        ].filter(Boolean).length > 1;
+        const hasP12 = PLAYERS.some(p => totals[12][p].bets > 0);
+        const hasAnyOverall = PLAYERS.some(p => totals.all[p].bets > 0);
         const overallLabel = [
           hasP1 && 'Phase 1',
           hasP2 && 'Phase 2',
@@ -1699,21 +1716,13 @@ Uday MI 150`;
           hasP9 && 'Others',
           hasP10 && 'NFL',
           hasP11 && 'November Series',
+          hasP12 && 'December Series',
         ]
           .filter(Boolean)
           .join(' + ');
         const summaryHtml =
-          (multiPhase ? buildTable('all', `Overall (${overallLabel})`) : '') +
-          (hasP11 ? buildTable(11, 'November Series') : '') +
-          (hasP10 ? buildTable(10, 'NFL') : '') +
-          (hasP9 ? buildTable(9, 'Others') : '') +
-          (hasP8 ? buildTable(8, 'CPL-2') : '') +
-          (hasP7 ? buildTable(7, 'ETPL') : '') +
-          (hasP6 ? buildTable(6, 'CPL') : '') +
-          (hasP5 ? buildTable(5, '100') : '') +
-          (hasP3 ? buildTable(3, 'Phase 3') : '') +
-          (hasP2 ? buildTable(2, 'Phase 2') : '') +
-          (hasP1 ? buildTable(1, 'Phase 1') : '');
+          (hasAnyOverall ? buildTable('all', `Overall (${overallLabel})`) : '') +
+          (hasP12 ? buildTable(12, 'December Series') : '');
 
         out.innerHTML = manageHtml + summaryHtml;
       }
@@ -1799,7 +1808,7 @@ Uday MI 150`;
         const phasesWithData = PLAYER_PHASES.filter(hasPhaseBets);
 
         if (!phasesWithData.length) {
-          out.innerHTML = `<div class="card"><div class="no-data">No Others, NFL, or November Series bets found for ${name} yet.</div></div>`;
+          out.innerHTML = `<div class="card"><div class="no-data">No December Series bets found for ${name} yet.</div></div>`;
           return;
         }
 
@@ -1807,13 +1816,16 @@ Uday MI 150`;
           state.playerTabPhase = phasesWithData.includes(DEFAULT_PHASE) ? DEFAULT_PHASE : phasesWithData[0];
         }
 
-        const tabsHtml = `<div class="phase-tabs">${PLAYER_PHASES.map(ph => {
-          const has = hasPhaseBets(ph);
-          const active = state.playerTabPhase === ph;
-          return `<button type="button" class="btn sm${active ? ' accent' : ''}${has ? '' : ' tab-empty'}"${
-            has ? ` onclick="setPlayerTab(${ph})"` : ''
-          }>${phaseLabel(ph)}</button>`;
-        }).join('')}</div>`;
+        const tabsHtml =
+          PLAYER_PHASES.length > 1
+            ? `<div class="phase-tabs">${PLAYER_PHASES.map(ph => {
+                const has = hasPhaseBets(ph);
+                const active = state.playerTabPhase === ph;
+                return `<button type="button" class="btn sm${active ? ' accent' : ''}${has ? '' : ' tab-empty'}"${
+                  has ? ` onclick="setPlayerTab(${ph})"` : ''
+                }>${phaseLabel(ph)}</button>`;
+              }).join('')}</div>`
+            : '';
 
         const cardHtml = buildPlayerPhaseCard(name, state.playerTabPhase, phaseLabel(state.playerTabPhase));
         out.innerHTML = tabsHtml + cardHtml;
@@ -1969,7 +1981,7 @@ Uday MI 150`;
             state.pins = d.pins || {};
             state.mgrPct = d.mgrPct || 1;
             state.cleared = migrateCleared(d.cleared);
-            state.currentPhase = d.currentPhase || DEFAULT_PHASE;
+            state.currentPhase = MANAGER_ACTIVE_PHASE;
             document.getElementById('mgr-pct').value = state.mgrPct;
           }
           rebuildPinGrid();
